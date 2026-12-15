@@ -1,14 +1,15 @@
 .initial <- function() {
+    ## .meshesEnv is attached to the global environment because GOSemSim's
+    ## WangMethod reads it there (cross-package contract); everything else
+    ## must live inside this environment, never in the user's global env
     pos <- 1
-    envir <- as.environment(pos) 
-    
-    assign(".meshesEnv", new.env(), envir = envir)
+    envir <- as.environment(pos)
+    assign(".meshesEnv", new.env(parent = emptyenv()), envir = envir)
     .meshesEnv <- get(".meshesEnv", envir = .GlobalEnv)
-    tryCatch(utils::data(list="meshtbl",
-                         package = "meshes"))
-    meshtbl <- get("meshtbl")
-    assign("meshtbl", meshtbl, envir = .meshesEnv)
-    rm(meshtbl, envir=.GlobalEnv)
+    ## load the bundled table straight into the package environment: the old
+    ## data()-into-globalenv-then-rm dance overwrote (and removed) a user
+    ## variable of the same name
+    utils::data("meshtbl", package = "meshes", envir = .meshesEnv)
 }
 
 ##' construct annoData for semantic measurement
@@ -48,7 +49,7 @@ meshdata <- function(MeSHDb=NULL, database, category, computeIC = FALSE) {
     # MeSHDb <- load_OrgDb(MeSHDb)
     SOURCEDB <- keys(MeSHDb, keytype="SOURCEDB")
     if (!database %in% SOURCEDB) {
-        msg <- paste0("supported database is/are '", paste(SOURCEDB, sep='/'), "', input parameter not matched...")
+        msg <- paste0("supported database is/are '", paste(SOURCEDB, collapse='/'), "', input parameter not matched...")
         stop(msg)
     }
     
@@ -79,8 +80,8 @@ meshdata <- function(MeSHDb=NULL, database, category, computeIC = FALSE) {
 ## @importFrom MeSH.AOR.db MeSH.AOR.db
 ##' @importFrom AnnotationDbi select
 computeIC <- function(meshAnno, category) {
-    meshdata <- get("meshtbl", envir=.meshesEnv)
-    meshids <- unique(meshdata[meshdata$Ontology == category, "meshID"])
+    meshtbl <- get("meshtbl", envir=.meshesEnv)
+    meshids <- unique(meshtbl[meshtbl$Ontology == category, "meshID"])
 
     meshterms <- meshAnno$MESHID
     meshcount <- table(meshterms)
@@ -143,21 +144,8 @@ check_MeSHDb <- function(MeSHDb) {
     invisible(TRUE)
 }
 
-getOffsprings <- function(meshID) {
-    children <- get_mesh_children()
-    res <- character(0)
-    id <- meshID
-    while(length(id)) {
-        cid <- unlist(children[id], use.names = FALSE)
-        res <- c(res, cid)
-        id <- cid
-    }
-    return(unique(res))
-}
-
 getAncestors <- function(meshID) {
     parents <- get_mesh_parents()
-    .meshesEnv <- get_mesh_env()
     ## meshtbl stores the FULL ancestor relation (transitive closure), so one
     ## lookup yields all ancestors of a term; terms without rows (tree-root
     ## descriptors such as D009420, or IDs absent from the current release)
@@ -165,16 +153,8 @@ getAncestors <- function(meshID) {
     ## compiled IC code in GOSemSim, which requires a string vector per term.
     anc <- parents[meshID]
     anc <- lapply(anc, function(a) if (is.null(a)) character(0) else unique(a))
-    unique(unlist(anc, use.names = FALSE))
-}
-
-get_mesh_children <- function() {
-    .meshesEnv <- get_mesh_env()
-    if (!exists("mesh_children", envir = .meshesEnv, inherits = FALSE)) {
-        meshtbl <- get("meshtbl", envir = .meshesEnv)
-        assign("mesh_children", split(meshtbl$meshID, meshtbl$parent), envir = .meshesEnv)
-    }
-    get("mesh_children", envir = .meshesEnv)
+    res <- unlist(anc, use.names = FALSE)
+    if (is.null(res)) character(0) else unique(res)
 }
 
 get_mesh_parents <- function() {
@@ -211,7 +191,14 @@ get_mesh_term_names <- function(MeSHDb, mesh_ids) {
                    drop = FALSE]
         res$MESHID <- as.character(res$MESHID)
         res$MESHTERM <- as.character(res$MESHTERM)
-        return(res[match(mesh_ids, res$MESHID), , drop = FALSE])
+        res <- res[match(mesh_ids, res$MESHID), , drop = FALSE]
+        ## IDs the database does not know (e.g. terms added after the db was
+        ## built) would otherwise fall out of the table with an NA name; fall
+        ## back to the ID itself, same as the bundled-map branch below.
+        missing <- is.na(res$MESHTERM)
+        res$MESHID[missing] <- mesh_ids[missing]
+        res$MESHTERM[missing] <- mesh_ids[missing]
+        return(res)
     }
 
     ## Since the current AnnotationHub MeSHDb schema contains only the

@@ -29,9 +29,6 @@ importFrom(enrichit,
 )
 importFrom(gson,gson)
 importFrom(methods,new)
-importFrom(yulab.utils,
-  get_fun_from_pkg,
-  yulab_msg
-)
+importFrom(yulab.utils,yulab_msg)
 importMethodsFrom(enrichit,show)
 importMethodsFrom(enrichit,summary)

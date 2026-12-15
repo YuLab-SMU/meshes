@@ -60,18 +60,30 @@ enrichMeSH <- function(gene,
 }
 
 
-##' @importFrom yulab.utils get_fun_from_pkg
 ##' @importFrom gson gson
 get_MeSH_data <- function(MeSHDb, database, category) {
     .meshesenv <- get_mesh_env()
     check_MeSHDb(MeSHDb)
-    
-    if (exists("meshtable", envir=.meshesenv)) {
-        mesh <- get("meshtable", envir = .meshesenv)
+
+    SOURCEDB <- keys(MeSHDb, keytype="SOURCEDB")
+    if (!database %in% SOURCEDB) {
+        msg <- paste0("supported database is/are '", paste(SOURCEDB, collapse='/'),
+                      "', input parameter not matched...")
+        stop(msg)
+    }
+
+    ## the cache key must cover both the database object (which can be a
+    ## different organism) and the SOURCEDB: a plain "meshtable" entry made
+    ## the second get_MeSH_data() call with another database silently return
+    ## the first database's annotation
+    dbfile <- MeSHDbi::dbfile(MeSHDb)
+    cachekey <- paste("meshtable", dbfile, database, sep = ".")
+    if (exists(cachekey, envir=.meshesenv, inherits = FALSE)) {
+        mesh <- get(cachekey, envir = .meshesenv)
     } else {
-        ## db <- get_fun_from_pkg(MeSHDb, MeSHDb)
-        mesh <- select(MeSHDb, keys=database, columns = c("GENEID", "MESHID","MESHCATEGORY"), keytype = "SOURCEDB")
-        assign("meshtable", mesh, envir = .meshesenv)
+        mesh <- select(MeSHDb, keys=database, keytype = "SOURCEDB",
+                       columns = c("GENEID", "MESHID", "MESHCATEGORY"))
+        assign(cachekey, mesh, envir = .meshesenv)
     }
 
     category <- toupper(category)
@@ -84,8 +96,8 @@ get_MeSH_data <- function(MeSHDb, database, category) {
         stop("please check your 'category' parameter...")
     }
 
-    mesh <- mesh[ mesh[,3] %in% category, ]
-    mesh2gene <- mesh[, c(2,1)]
+    mesh <- mesh[ mesh[["MESHCATEGORY"]] %in% category, ]
+    mesh2gene <- mesh[, c("MESHID", "GENEID")]
 
     ## Current AnnotationHub MeSHDb records store mappings in DATA but do not
     ## expose descriptor names as a MESHTERM column. The helper uses the
