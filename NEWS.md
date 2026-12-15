@@ -1,3 +1,11 @@
+# meshes 1.41.0.001
+
++ rebuild `meshtbl` from the NLM desc2026 release via the new `data-raw/build_meshtbl.R`. The old table (built from MeSH.PCR.db in 2016) was ten years stale: 18 annotated category-A terms were missing outright and the tree-root descriptors (D009420, D004064, D004703) had drifted out of the term set. The new build reproduces the historical full-ancestor (transitive closure) shape and the parent-only convention for tree-root descriptors (2026-12-15, Tue)
++ `getAncestors()` reads the ancestor relation in one lookup instead of walking the table hop by hop, and returns an empty vector (never `NULL`) for terms without ancestors. The `NULL` used to crash the compiled IC code in GOSemSim ("Expecting a string vector") whenever a tree-root descriptor or a deleted term appeared in a `geneSim()` input; combined with the closure-shaped table this also makes `geneSim()` on hsamd roughly 10x faster on repeated IC-measure calls (2026-12-15, Tue)
++ `computeIC()` propagates each annotated term's gene count to its ancestors instead of walking the offspring list of every term in the category; identical IC values, less work (2026-12-15, Tue)
++ `meshdata()` filters the annotation query by `SOURCEDB` inside SQLite instead of pulling the whole table and filtering in R (2026-12-15, Tue)
++ `hsamd` IC recomputed against the updated `meshtbl` (1,758 -> 1,945 category-A terms); terms without annotation keep their `NA` IC (2026-12-15, Tue)
+
 # meshes 1.40.0
 
 + Bioconductor RELEASE_3_24 (2026-11-25, Wed)

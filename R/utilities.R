@@ -54,7 +54,11 @@ meshdata <- function(MeSHDb=NULL, database, category, computeIC = FALSE) {
     
     kk <- as.character(keys(MeSHDb, keytype="GENEID"))
 
-    meshAnno <- select(MeSHDb, keys=kk, keytype="GENEID", columns = c("GENEID", "MESHCATEGORY", "MESHID", "SOURCEDB"))
+    ## select by SOURCEDB directly: fetching all genes and filtering in R
+    ## pulls the whole annotation table through the DBI layer, while the
+    ## query below lets SQLite do the filtering
+    meshAnno <- select(MeSHDb, keys=database, keytype="SOURCEDB",
+                       columns = c("GENEID", "MESHCATEGORY", "MESHID", "SOURCEDB"))
     meshAnno <- meshAnno[meshAnno$SOURCEDB %in% database,]
     meshAnno <- meshAnno[meshAnno$MESHCATEGORY == category, ]
 
@@ -81,19 +85,33 @@ computeIC <- function(meshAnno, category) {
     meshterms <- meshAnno$MESHID
     meshcount <- table(meshterms)
     meshname <- names(meshcount)
-
-    mesh.diff <- setdiff(meshids, meshname)
-    m <- double(length(mesh.diff))
-    names(m) <- mesh.diff
     meshcount <- as.vector(meshcount)
     names(meshcount) <- meshname
 
-    ## offspring.df <- select(MeSH.AOR.db, keys=category, columns=c("ANCESTOR", "OFFSPRING"), keytype="CATEGORY")
-    ## Offsprings <- split(offspring.df$OFFSPRING, offspring.df$ANCESTOR) 
-    Offsprings <- lapply(meshids, getOffsprings)
-    names(Offsprings) <- meshids
-    cnt <- meshcount[meshids] + sapply(meshids, function(i) sum(meshcount[Offsprings[[i]]], na.rm=TRUE))
-    names(cnt) <- meshids
+    ## A term's frequency is the number of genes annotated on itself and on
+    ## all its offsprings. Instead of collecting the offsprings of every term
+    ## in the category, propagate the count of each annotated term (at most
+    ## a few thousand) up to all of its unique ancestors; on the MeSH DAG,
+    ## i is an ancestor of t if and only if t is an offspring of i, so both
+    ## directions visit exactly the same (term, ancestor) pairs, but this
+    ## way only annotated terms are traversed.
+    anc <- lapply(meshname, getAncestors)
+    if (length(unlist(anc))) {
+        add <- rep(meshcount, lengths(anc))
+        names(add) <- unlist(anc, use.names = FALSE)
+        add <- tapply(add, names(add), sum)
+    } else {
+        add <- numeric(0)
+    }
+
+    cnt <- meshcount[meshids]
+    names(cnt) <- meshids   # unannotated terms get NA (not their name) from
+                            # the named-subset above; the IC names are the
+                            # term index the compiled IC code looks up, so
+                            # every term in the category must keep its name
+    pos <- match(names(add), meshids)
+    keep <- !is.na(pos)
+    cnt[pos[keep]] <- cnt[pos[keep]] + add[keep]
 
     p <- cnt/sum(meshcount)
     IC <- -log(p)
@@ -127,9 +145,9 @@ check_MeSHDb <- function(MeSHDb) {
 
 getOffsprings <- function(meshID) {
     children <- get_mesh_children()
-    res <- c()
+    res <- character(0)
     id <- meshID
-    while(any(id %in% names(children))) {
+    while(length(id)) {
         cid <- unlist(children[id], use.names = FALSE)
         res <- c(res, cid)
         id <- cid
@@ -139,14 +157,15 @@ getOffsprings <- function(meshID) {
 
 getAncestors <- function(meshID) {
     parents <- get_mesh_parents()
-    res <- c()
-    id <- meshID
-    while(any(id %in% names(parents))) {
-        pid <- unlist(parents[id], use.names = FALSE)
-        res <- c(res, pid)
-        id <- pid
-    }
-    return(unique(res))
+    .meshesEnv <- get_mesh_env()
+    ## meshtbl stores the FULL ancestor relation (transitive closure), so one
+    ## lookup yields all ancestors of a term; terms without rows (tree-root
+    ## descriptors such as D009420, or IDs absent from the current release)
+    ## have no ancestors and return an empty vector. NULL would crash the
+    ## compiled IC code in GOSemSim, which requires a string vector per term.
+    anc <- parents[meshID]
+    anc <- lapply(anc, function(a) if (is.null(a)) character(0) else unique(a))
+    unique(unlist(anc, use.names = FALSE))
 }
 
 get_mesh_children <- function() {

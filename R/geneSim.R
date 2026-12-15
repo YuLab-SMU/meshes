@@ -45,14 +45,11 @@ geneSim <- function(geneID1,
     rownames(scores) <- geneID1
     colnames(scores) <- geneID2
 
+    symmetric <- length(geneID1) == length(geneID2) &&
+        isTRUE(all(geneID1 == geneID2))
+
     for (i in 1:m) {
-        if (length(geneID1) == length(geneID2) && all(geneID1 == geneID2)) {
-           nn <- i
-           flag <- TRUE
-        } else {
-            flag <- FALSE
-            nn <- n
-        }
+        nn <- if (symmetric) i else n
 
         for (j in 1:nn) {
             if(any(!is.na(meshid1[[i]])) &&  any(!is.na(meshid2[[j]]))) {
@@ -62,7 +59,7 @@ geneSim <- function(geneID1,
                            semData
                            )
                 scores[i,j] = combineScores(s, combine)
-                if (flag == TRUE && j != i) {
+                if (symmetric && j != i) {
                     scores[j, i] <- scores[i,j]
                 }
             }
