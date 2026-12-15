@@ -6,7 +6,7 @@
 \usage{
 gseMeSH(
   geneList,
-  MeSHDb,
+  MeSHDb = NULL,
   database = "gendoo",
   category = "C",
   nPerm = 1000,
@@ -18,13 +18,15 @@ gseMeSH(
   pAdjustMethod = "BH",
   verbose = TRUE,
   seed = FALSE,
+  meshdbVersion = NULL,
   ...
 )
 }
 \arguments{
 \item{geneList}{order ranked geneList}
 
-\item{MeSHDb}{MeSHDb}
+\item{MeSHDb}{MeSHDb. If NULL, the organism-specific MeSHDb database is
+fetched from AnnotationHub using \code{meshdbVersion}.}
 
 \item{database}{one of 'gendoo', 'gene2pubmed' or 'RBBH'}
 
@@ -51,6 +53,8 @@ fixed default seed) to make the result reproducible, or FALSE (default) to draw
 a random seed on each run, so results may vary between runs. The underlying
 permutation engine uses its own RNG seeded with this value; see
 \code{enrichit::gsea()} for details.}
+
+\item{meshdbVersion}{version of MeSH.db. If NULL(the default), use the latest version.}
 
 \item{...}{other parameter}
 }

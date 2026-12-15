@@ -6,7 +6,7 @@
 \usage{
 enrichMeSH(
   gene,
-  MeSHDb,
+  MeSHDb = NULL,
   database = "gendoo",
   category = "C",
   pvalueCutoff = 0.05,
@@ -21,7 +21,8 @@ enrichMeSH(
 \arguments{
 \item{gene}{a vector of entrez gene id}
 
-\item{MeSHDb}{MeSHDb}
+\item{MeSHDb}{MeSHDb. If NULL, the organism-specific MeSHDb database is
+fetched from AnnotationHub using \code{meshdbVersion}.}
 
 \item{database}{one of 'gendoo', 'gene2pubmed' or 'RBBH'}
 

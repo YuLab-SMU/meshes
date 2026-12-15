@@ -3,7 +3,8 @@
 ##'
 ##' @title gseMeSH
 ##' @param geneList order ranked geneList
-##' @param MeSHDb MeSHDb
+##' @param MeSHDb MeSHDb. If NULL, the organism-specific MeSHDb database is
+##'   fetched from AnnotationHub using \code{meshdbVersion}.
 ##' @param database one of 'gendoo', 'gene2pubmed' or 'RBBH'
 ##' @param category one of "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L","M", "N", "V", "Z"
 ##' @param nPerm number of permutations.
@@ -19,6 +20,7 @@
 ##'   a random seed on each run, so results may vary between runs. The underlying
 ##'   permutation engine uses its own RNG seeded with this value; see
 ##'   \code{enrichit::gsea()} for details.
+##' @param meshdbVersion version of MeSH.db. If NULL(the default), use the latest version.
 ##' @param ... other parameter
 ##' @importClassesFrom enrichit gseaResult
 ##' @importFrom enrichit gsea_gson
@@ -38,7 +40,7 @@
 ##' }
 ##' @author Yu Guangchuang
 gseMeSH <- function(geneList,
-                    MeSHDb,
+                    MeSHDb = NULL,
                     database      = 'gendoo',
                     category      = 'C',
                     nPerm         = 1000,
@@ -50,7 +52,12 @@ gseMeSH <- function(geneList,
                     pAdjustMethod = "BH",
                     verbose       = TRUE,
                     seed          = FALSE,
+                    meshdbVersion = NULL,
                     ...) {
+
+    if (is.null(MeSHDb)) {
+        MeSHDb <- get_meshdb(meshdbVersion)
+    }
 
     MeSH_DATA <- get_MeSH_data(MeSHDb, database, category)
     

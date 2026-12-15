@@ -3,7 +3,8 @@
 ##'
 ##' @title enrichMeSH
 ##' @param gene a vector of entrez gene id
-##' @param MeSHDb MeSHDb
+##' @param MeSHDb MeSHDb. If NULL, the organism-specific MeSHDb database is
+##'   fetched from AnnotationHub using \code{meshdbVersion}.
 ##' @param database one of 'gendoo', 'gene2pubmed' or 'RBBH'
 ##' @param category one of "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L","M", "N", "V", "Z"
 ##' @param pvalueCutoff Cutoff value of pvalue.
@@ -33,7 +34,7 @@
 ##' }
 ##' @author Guangchuang Yu
 enrichMeSH <- function(gene,
-                       MeSHDb,
+                       MeSHDb = NULL,
                        database = 'gendoo',
                        category = 'C',
                        pvalueCutoff=0.05,
@@ -43,6 +44,10 @@ enrichMeSH <- function(gene,
                        maxGSSize = 500,
                        qvalueCutoff = 0.2,
                        meshdbVersion = NULL) {
+
+    if (is.null(MeSHDb)) {
+        MeSHDb <- get_meshdb(meshdbVersion)
+    }
 
     MeSH_DATA <- get_MeSH_data(MeSHDb, database, category)
 
@@ -64,6 +69,7 @@ enrichMeSH <- function(gene,
 get_MeSH_data <- function(MeSHDb, database, category) {
     .meshesenv <- get_mesh_env()
     check_MeSHDb(MeSHDb)
+    category <- check_mesh_category(category)
 
     SOURCEDB <- keys(MeSHDb, keytype="SOURCEDB")
     if (!database %in% SOURCEDB) {
@@ -84,16 +90,6 @@ get_MeSH_data <- function(MeSHDb, database, category) {
         mesh <- select(MeSHDb, keys=database, keytype = "SOURCEDB",
                        columns = c("GENEID", "MESHID", "MESHCATEGORY"))
         assign(cachekey, mesh, envir = .meshesenv)
-    }
-
-    category <- toupper(category)
-    categories <- c("A", "B", "C", "D",
-                    "E", "F", "G", "H",
-                    "I", "J", "K", "L",
-                    "M", "N", "V", "Z")
-
-    if (!all(category %in% categories)) {
-        stop("please check your 'category' parameter...")
     }
 
     mesh <- mesh[ mesh[["MESHCATEGORY"]] %in% category, ]

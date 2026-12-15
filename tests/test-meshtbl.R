@@ -72,3 +72,17 @@ stopifnot(
     is.character(meshes:::getAncestors("D000005")),
     length(meshes:::getAncestors("D000005")) > 0
 )
+
+## mesh_tree() is the public accessor for the relation table (GOSemSim's
+## Wang method reads it instead of the internal .meshesEnv object)
+stopifnot(
+    is.data.frame(meshes::mesh_tree()),
+    identical(names(meshes::mesh_tree()), c("meshID", "parent", "Ontology")),
+    nrow(meshes::mesh_tree()) > 150000
+)
+
+## category validation is shared by meshdata() and get_MeSH_data()
+stopifnot(
+    inherits(try(meshes::meshdata(NULL, database = "gendoo", category = "Q"),
+                 silent = TRUE), "try-error")
+)

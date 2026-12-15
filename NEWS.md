@@ -1,5 +1,9 @@
-# meshes 1.41.0.002
+# meshes 1.41.0.003
 
++ `enrichMeSH()` and `gseMeSH()` accept `MeSHDb = NULL` and then fetch the organism-specific MeSHDb from AnnotationHub through `meshdbVersion`/`get_meshdb()`; the `meshdbVersion` argument of `enrichMeSH()` was dead since the move to enrichit/gson and now selects the database release, and `gseMeSH()` gains the same argument (2026-12-15, Tue)
++ new exported `mesh_tree()` returns the MeSH tree relation table; GOSemSim's Wang method now reads it through this accessor instead of reaching into the internal `.meshesEnv` object in the global environment (2026-12-15, Tue)
++ centralise the valid category letters in one internal constant with a shared validation helper: `meshdata()` now validates `category` too, and `get_MeSH_data()` checks it before querying the database (2026-12-15, Tue)
++ rename `R/DOSE.R` to `R/reexports.R` to match its content (2026-12-15, Tue)
 + fix the annotation-table cache in `get_MeSH_data()` (used by `enrichMeSH()` and `gseMeSH()`): the cache key was the bare name `meshtable`, so a second call with another `database` (or another MeSHDb object) silently returned the first one's annotation. The key now covers the MeSHDb file and the SOURCEDB, and an unsupported `database` is rejected up front like `meshdata()` already did (2026-12-15, Tue)
 + `.initial()` loads `meshtbl` straight into the package environment instead of `data()`-ing it into the user's global environment and deleting it again; a user variable named `meshtbl` is no longer overwritten and removed. `.meshesEnv` keeps an empty parent environment (2026-12-15, Tue)
 + `get_mesh_term_names()` falls back to the ID when a MeSHDb with a `MESHTERM` column does not know every requested ID, matching the bundled-map branch (2026-12-15, Tue)

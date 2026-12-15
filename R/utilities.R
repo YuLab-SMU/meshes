@@ -12,6 +12,32 @@
     utils::data("meshtbl", package = "meshes", envir = .meshesEnv)
 }
 
+.mesh_categories <- c("A", "B", "C", "D", "E", "F", "G", "H", "I", "J",
+                      "K", "L", "M", "N", "V", "Z")
+
+check_mesh_category <- function(category) {
+    category <- toupper(category)
+    if (!all(category %in% .mesh_categories)) {
+        stop("please check your 'category' parameter...", call. = FALSE)
+    }
+    category
+}
+
+##' Get the MeSH tree relation table
+##'
+##' The table lists, for every MeSH descriptor in the bundled tree, one row
+##' per (meshID, ancestor, Ontology) triple. It is the relation table used
+##' by the semantic similarity measures.
+##'
+##' @title mesh_tree
+##' @return A data.frame with columns \code{meshID}, \code{parent} and
+##'   \code{Ontology}.
+##' @export
+##' @author Guangchuang Yu
+mesh_tree <- function() {
+    get("meshtbl", envir = get_mesh_env())
+}
+
 ##' construct annoData for semantic measurement
 ##'
 ##' 
@@ -39,6 +65,7 @@
 ##' }
 ##' @author Guangchuang Yu 
 meshdata <- function(MeSHDb=NULL, database, category, computeIC = FALSE) {
+    category <- check_mesh_category(category)
     if (is.null(MeSHDb)) {
         return(new("GOSemSimDATA",
                    ont = category))
