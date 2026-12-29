@@ -1,3 +1,9 @@
+# meshes 1.41.0.004
+
++ `computeIC()` zero-initializes direct counts before adding offspring counts so internal MeSH ancestors without direct gene annotations no longer propagate `NA + count == NA`, includes depth-1 MeSH tree-root descriptors (`meshtbl$parent`) in the IC universe while preserving `NA` for unannotated 0-count terms, uses `%in%` instead of `==` for multi-category vectors (also in `meshdata()`), and aggregates ancestor counts via `rowsum()` (2026-12-29, Tue)
++ `geneSim()` computes the unique-term `GOSemSim::termSim()` matrix once per call instead of calling `meshSim()` inside nested `O(N * M)` R loops, and filters `gene2MeSHIndex()` to requested genes while preserving per-gene multiplicity and 1x1 scalar return semantics (2026-12-29, Tue)
++ `meshSim()` and internal helpers initialize `.meshesEnv` safely via `get_mesh_env()` when called via `meshes::` without attaching the package, and handle partial-`NA`, all-`NA` and empty term vectors cleanly (2026-12-29, Tue)
+
 # meshes 1.41.0.003
 
 + `enrichMeSH()` and `gseMeSH()` accept `MeSHDb = NULL` and then fetch the organism-specific MeSHDb from AnnotationHub through `meshdbVersion`/`get_meshdb()`; the `meshdbVersion` argument of `enrichMeSH()` was dead since the move to enrichit/gson and now selects the database release, and `gseMeSH()` gains the same argument (2026-12-15, Tue)

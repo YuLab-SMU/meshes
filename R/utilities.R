@@ -87,8 +87,10 @@ meshdata <- function(MeSHDb=NULL, database, category, computeIC = FALSE) {
     ## query below lets SQLite do the filtering
     meshAnno <- select(MeSHDb, keys=database, keytype="SOURCEDB",
                        columns = c("GENEID", "MESHCATEGORY", "MESHID", "SOURCEDB"))
-    meshAnno <- meshAnno[meshAnno$SOURCEDB %in% database,]
-    meshAnno <- meshAnno[meshAnno$MESHCATEGORY == category, ]
+    meshAnno <- meshAnno[meshAnno$SOURCEDB %in% database, , drop = FALSE]
+    meshAnno <- meshAnno[meshAnno$MESHCATEGORY %in% category, , drop = FALSE]
+    meshAnno <- meshAnno[!is.na(meshAnno$GENEID) & !is.na(meshAnno$MESHID), , drop = FALSE]
+    meshAnno <- unique(meshAnno)
 
     res <- new("GOSemSimDATA",
                keys = kk,
@@ -107,14 +109,23 @@ meshdata <- function(MeSHDb=NULL, database, category, computeIC = FALSE) {
 ## @importFrom MeSH.AOR.db MeSH.AOR.db
 ##' @importFrom AnnotationDbi select
 computeIC <- function(meshAnno, category) {
-    meshtbl <- get("meshtbl", envir=.meshesEnv)
-    meshids <- unique(meshtbl[meshtbl$Ontology == category, "meshID"])
+    category <- check_mesh_category(category)
+    .meshesEnv <- get_mesh_env()
+    meshtbl <- get("meshtbl", envir = .meshesEnv, inherits = FALSE)
+    sub_tbl <- meshtbl[meshtbl$Ontology %in% category, , drop = FALSE]
 
-    meshterms <- meshAnno$MESHID
+    meshterms <- meshAnno$MESHID[!is.na(meshAnno$MESHID)]
     meshcount <- table(meshterms)
     meshname <- names(meshcount)
-    meshcount <- as.vector(meshcount)
+    meshcount <- as.numeric(meshcount)
     names(meshcount) <- meshname
+
+    ## Include both meshtbl$meshID and meshtbl$parent so depth-1 MeSH tree
+    ## roots (e.g. D009420 in Category A, which own zero rows in meshtbl$meshID
+    ## and appear only in meshtbl$parent) receive finite IC values when
+    ## annotated directly or via descendants.
+    meshids <- unique(c(sub_tbl$meshID, sub_tbl$parent))
+    meshids <- meshids[!is.na(meshids) & nzchar(meshids)]
 
     ## A term's frequency is the number of genes annotated on itself and on
     ## all its offsprings. Instead of collecting the offsprings of every term
@@ -123,26 +134,42 @@ computeIC <- function(meshAnno, category) {
     ## i is an ancestor of t if and only if t is an offspring of i, so both
     ## directions visit exactly the same (term, ancestor) pairs, but this
     ## way only annotated terms are traversed.
-    anc <- lapply(meshname, getAncestors)
-    if (length(unlist(anc))) {
-        add <- rep(meshcount, lengths(anc))
-        names(add) <- unlist(anc, use.names = FALSE)
-        add <- tapply(add, names(add), sum)
+    parents <- get_mesh_parents()
+    anc <- parents[meshname]
+    anc_len <- lengths(anc)
+    if (sum(anc_len) > 0L) {
+        anc_ids <- unlist(anc, use.names = FALSE)
+        add_vals <- rep.int(meshcount, anc_len)
+        add_mat <- rowsum(add_vals, anc_ids, reorder = FALSE)
+        add <- as.numeric(add_mat[, 1L])
+        names(add) <- rownames(add_mat)
     } else {
         add <- numeric(0)
     }
 
-    cnt <- meshcount[meshids]
-    names(cnt) <- meshids   # unannotated terms get NA (not their name) from
-                            # the named-subset above; the IC names are the
-                            # term index the compiled IC code looks up, so
-                            # every term in the category must keep its name
+    ## Zero-initialize direct counts before adding descendant counts so
+    ## internal ancestors without direct annotations accumulate offspring
+    ## counts cleanly instead of propagating NA + positive_count == NA.
+    ## Terms with zero total (direct + offspring) annotations keep NA IC.
+    cnt <- numeric(length(meshids))
+    names(cnt) <- meshids
+    direct_pos <- match(meshname, meshids)
+    direct_keep <- !is.na(direct_pos)
+    cnt[direct_pos[direct_keep]] <- meshcount[direct_keep]
+
     pos <- match(names(add), meshids)
     keep <- !is.na(pos)
     cnt[pos[keep]] <- cnt[pos[keep]] + add[keep]
 
-    p <- cnt/sum(meshcount)
-    IC <- -log(p)
+    total_cnt <- sum(meshcount)
+    IC <- rep(NA_real_, length(meshids))
+    names(IC) <- meshids
+    if (total_cnt <= 0) {
+        return(IC)
+    }
+
+    pos_cnt <- cnt > 0
+    IC[pos_cnt] <- -log(cnt[pos_cnt] / total_cnt)
     return(IC)
 }
 
@@ -172,14 +199,16 @@ check_MeSHDb <- function(MeSHDb) {
 }
 
 getAncestors <- function(meshID) {
+    if (length(meshID) == 0L) return(character(0))
+    valid_ids <- as.character(meshID[!is.na(meshID)])
+    if (length(valid_ids) == 0L) return(character(0))
     parents <- get_mesh_parents()
     ## meshtbl stores the FULL ancestor relation (transitive closure), so one
     ## lookup yields all ancestors of a term; terms without rows (tree-root
     ## descriptors such as D009420, or IDs absent from the current release)
     ## have no ancestors and return an empty vector. NULL would crash the
     ## compiled IC code in GOSemSim, which requires a string vector per term.
-    anc <- parents[meshID]
-    anc <- lapply(anc, function(a) if (is.null(a)) character(0) else unique(a))
+    anc <- parents[valid_ids]
     res <- unlist(anc, use.names = FALSE)
     if (is.null(res)) character(0) else unique(res)
 }
@@ -187,10 +216,11 @@ getAncestors <- function(meshID) {
 get_mesh_parents <- function() {
     .meshesEnv <- get_mesh_env()
     if (!exists("mesh_parents", envir = .meshesEnv, inherits = FALSE)) {
-        meshtbl <- get("meshtbl", envir = .meshesEnv)
-        assign("mesh_parents", split(meshtbl$parent, meshtbl$meshID), envir = .meshesEnv)
+        meshtbl <- get("meshtbl", envir = .meshesEnv, inherits = FALSE)
+        raw_parents <- split(meshtbl$parent, meshtbl$meshID)
+        assign("mesh_parents", lapply(raw_parents, unique), envir = .meshesEnv)
     }
-    get("mesh_parents", envir = .meshesEnv)
+    get("mesh_parents", envir = .meshesEnv, inherits = FALSE)
 }
 
 
@@ -286,8 +316,10 @@ get_meshdb <- function(meshdbVersion = NULL) {
 
 
 get_mesh_env <- function () {
-    if (!exists(".meshesEnv")) .initial()
-    get(".meshesEnv", envir = .GlobalEnv)
+    if (!exists(".meshesEnv", envir = .GlobalEnv, inherits = FALSE)) {
+        .initial()
+    }
+    get(".meshesEnv", envir = .GlobalEnv, inherits = FALSE)
 }
 
 
