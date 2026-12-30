@@ -1,6 +1,6 @@
 Package: meshes
 Title: MeSH Enrichment and Semantic analyses
-Version: 1.41.0.003
+Version: 1.41.0.004
 Authors@R: c(person(given = "Guangchuang", family = "Yu", email = "guangchuangyu@gmail.com",   role = c("aut", "cre")))
 Author: Guangchuang Yu [aut, cre]
 Maintainer: Guangchuang Yu <guangchuangyu@gmail.com>
@@ -25,7 +25,8 @@ Imports:
     yulab.utils (>= 0.1.5)
 Suggests:
     knitr,
-    quarto
+    quarto,
+    testthat (>= 3.0.0)
 VignetteBuilder: quarto
 ByteCompile: true
 License: Artistic-2.0
@@ -35,3 +36,5 @@ biocViews: Annotation, Clustering, MultipleComparison, Software
 Encoding: UTF-8
 LazyData: true
 Config/roxygen2/version: 8.1.1
+Config/testthat/edition: 3
+RoxygenNote: 7.3.1
